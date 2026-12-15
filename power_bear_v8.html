@@ -94,6 +94,19 @@ body.timer-on #timerbar{display:block;}
 #timerbar button{min-height:48px; border-radius:10px; border:none; font-weight:800; cursor:pointer; padding:0 16px; font-size:.95rem;}
 #timerbar .add{background:#33519e; color:#fff;}
 #timerbar .end{background:#fff; color:var(--navy); margin-left:auto;}
+/* finish bar (workout中のみ常時表示) */
+#finishbar{position:fixed; left:0; right:0; bottom:calc(62px + env(safe-area-inset-bottom)); z-index:39;
+  display:none; background:#fff; border-top:1px solid var(--line); box-shadow:0 -3px 10px rgba(23,43,60,.08);}
+body.finish-on #finishbar{display:block;}
+body.finish-on.timer-on #finishbar{bottom:calc(132px + env(safe-area-inset-bottom));}
+#finishbar .inner{max-width:640px; margin:0 auto; display:flex; align-items:center; gap:12px; padding:10px 14px;}
+#finishbar .prog{flex:1; font-size:.95rem; min-width:0;}
+#finishbar .hint{font-size:.75rem; color:var(--sub);}
+#finishbar button{flex:0 0 auto; min-height:52px; padding:0 20px; border:none; border-radius:12px;
+  background:var(--navy); color:#fff; font-size:1rem; font-weight:800; cursor:pointer;}
+#finishbar button:disabled{opacity:.45;}
+body.finish-on main{padding-bottom:200px;}
+body.finish-on.timer-on main{padding-bottom:280px;}
 #toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(76px + env(safe-area-inset-bottom));
   z-index:60; background:#222c44; color:#fff; padding:12px 18px; border-radius:999px; font-size:.92rem;
   font-weight:600; opacity:0; pointer-events:none; transition:opacity .25s; max-width:92vw; text-align:center;}
@@ -203,6 +216,10 @@ input[type="file"]{font-size:.9rem;}
   <button data-tab="review"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-6"/><path d="M11 20V5"/><path d="M17 20v-9"/><path d="M3 20h18"/></svg></span>ふり返り</button>
   <button data-tab="settings"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></span>設定</button>
 </div></nav>
+<div id="finishbar"><div class="inner">
+  <div class="prog"><b id="finishProg">完了 0 / 0 セット</b><div class="hint" id="finishHint"></div></div>
+  <button id="finishBtn" onclick="openFinish()">終了して記録する</button>
+</div></div>
 <div id="toast"></div>
 <div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
 <script>
@@ -226,10 +243,21 @@ const MENUS = {
     2:[["レッグプレス","マシン",3,"10–15"],["スミスマシーンRDL","スミス",2,"8–12"],["グルート","マシン",2,"10–15"],["カーフレイズ","マシン",2,"12–15"]],
     3:[["スミスマシーンヒップスラスト","スミス",3,"8–12"],["レッグカール","マシン",3,"10–15"],["レッグプレス","マシン",2,"10–15"],["カーフレイズ","マシン",2,"12–15"]]}}
 };
+/* 有酸素：全メニュー（4種×段階1〜3）の先頭にウォームアップ、末尾に仕上げのウォーキングを追加 */
+for(const _mid of Object.keys(MENUS)){
+  for(const _stg of Object.keys(MENUS[_mid].menus)){
+    MENUS[_mid].menus[_stg].unshift(["ウォーキング（トレッドミル）","有酸素",1,"5分"]);
+    MENUS[_mid].menus[_stg].push(["ウォーキング（トレッドミル）","有酸素",1,"15分"]);
+  }
+}
 const ORDER = ["upperA","lowerA","upperB","lowerB"];
 const STAGES = {1:"段階1 慣らし（マシン中心）",2:"段階2 移行（スミス・ダンベル併用）",3:"段階3 フリーウェイト中心"};
-const CATALOG = ["チェストプレス","ラットプルダウン","ショルダープレス","アームカール","シーテッドロウ","ペクトラル","ケーブルフェイスプル","ケーブルトライセプスプッシュダウン","ケーブルカール","ケーブルロウ","ケーブルフライ","ケーブルハンマーカール","ケーブルオーバーヘッドトライセップスエクステンション","ケーブルキックバック","ケーブルラットプルダウン","スミスマシーンベンチプレス","スミスマシーンインクラインプレス","スミスマシーンオーバーヘッドプレス","スミスマシーンスクワット","スミスマシーンRDL","スミスマシーンローバーロウ","スミスマシーンヒップスラスト","DBショルダープレス","DBサイドレイズ","DBリアレイズ","DBシュラッグ","DBRDL","DBオーバーヘッドトライセップスエクステンション","ハンマーカール","レッグプレス","レッグエクステンション","レッグカール","ケーブルレッグカール","グルート","アブダクター","アダクター","カーフレイズ","アブドミナルクランチ","ケーブルクランチ","ローロー"];
-function equipOf(name){ if(name.startsWith("スミス"))return"スミス"; if(name.startsWith("DB")||name==="ハンマーカール")return"ダンベル"; if(name.startsWith("ケーブル"))return"ケーブル"; return"マシン"; }
+const CATALOG = ["チェストプレス","ラットプルダウン","ショルダープレス","アームカール","シーテッドロウ","ペクトラル","ケーブルフェイスプル","ケーブルトライセプスプッシュダウン","ケーブルカール","ケーブルロウ","ケーブルフライ","ケーブルハンマーカール","ケーブルオーバーヘッドトライセップスエクステンション","ケーブルキックバック","ケーブルラットプルダウン","スミスマシーンベンチプレス","スミスマシーンインクラインプレス","スミスマシーンオーバーヘッドプレス","スミスマシーンスクワット","スミスマシーンRDL","スミスマシーンローバーロウ","スミスマシーンヒップスラスト","DBショルダープレス","DBサイドレイズ","DBリアレイズ","DBシュラッグ","DBRDL","DBオーバーヘッドトライセップスエクステンション","ハンマーカール","レッグプレス","レッグエクステンション","レッグカール","ケーブルレッグカール","グルート","アブダクター","アダクター","カーフレイズ","アブドミナルクランチ","ケーブルクランチ","ローロー","ウォーキング（トレッドミル）","軽いランニング（トレッドミル）"];
+/* 有酸素種目：kg/回数ではなく「分」で記録する（setのreps欄を分として扱う） */
+const CARDIO_NAMES = ["ウォーキング（トレッドミル）","軽いランニング（トレッドミル）"];
+function isCardio(name){ return CARDIO_NAMES.indexOf(name) >= 0; }
+function parseMinutes(repsStr, fallback){ const m = parseInt(repsStr, 10); return isNaN(m)? fallback : m; }
+function equipOf(name){ if(isCardio(name))return"有酸素"; if(name.startsWith("スミス"))return"スミス"; if(name.startsWith("DB")||name==="ハンマーカール")return"ダンベル"; if(name.startsWith("ケーブル"))return"ケーブル"; return"マシン"; }
 /* ===== V8: 部位マップ ===== */
 const PARTS = [
   {id:"chest", label:"胸", hours:72},
@@ -313,7 +341,10 @@ function lastRecord(name){
   }
   return null;
 }
-function setsText(sets){ return sets.map(s=>((s.kg||s.kg===0)? s.kg+"kg×" : "×") + (s.reps||"")).join(" · "); }
+function setsText(sets, name){
+  if(name && isCardio(name)) return sets.map(s=>((s.reps===""||s.reps==null)? "" : s.reps) + "分").join(" · ");
+  return sets.map(s=>((s.kg||s.kg===0)? s.kg+"kg×" : "×") + (s.reps||"")).join(" · ");
+}
 
 /* ===== ワークアウト開始 ===== */
 function nextMenuId(){
@@ -331,11 +362,16 @@ function startWorkout(menuId){
   const exercises = list.map(([name, equip, nSets, reps])=>{
     const last = lastRecord(name);
     const sets = [];
-    for(let i=0;i<nSets;i++){
-      const ls = last && last.sets[Math.min(i, last.sets.length-1)];
-      sets.push({ kg: ls? (ls.kg??"") : "", reps: ls? (ls.reps??"") : "", done:false });
+    if(isCardio(name)){
+      /* 有酸素は1セット＝実施時間（分）。目標分をメニュー表記から入れる */
+      sets.push({ kg:"", reps: parseMinutes(reps, 10), done:false });
+    } else {
+      for(let i=0;i<nSets;i++){
+        const ls = last && last.sets[Math.min(i, last.sets.length-1)];
+        sets.push({ kg: ls? (ls.kg??"") : "", reps: ls? (ls.reps??"") : "", done:false });
+      }
     }
-    return { name, equip, reps, sets, memo:"", status:"active", substitutedFrom:null,
+    return { name, equip, reps, sets, memo:"", status:"active", substitutedFrom:null, cardio: isCardio(name),
              rir:"", machine: last? (last.machine||"") : "",
              lastDate: last? last.date : null, lastSets: last? last.sets : null, lastMemo: last? last.memo : "",
              lastRir: last? last.rir : "", lastMachine: last? last.machine : "" };
@@ -383,6 +419,7 @@ function render(){
   else if(tab==="review"){ app.innerHTML = viewReview(); }
   else if(tab==="settings"){ app.innerHTML = viewSettings(); }
   updateTimerBar();
+  updateFinishBar();
 }
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click", ()=>{ tab = b.dataset.tab; inWorkout = false; render(); window.scrollTo(0,0); }));
 
@@ -550,7 +587,7 @@ function viewToday(){
     h += '<div class="sec" style="border-bottom:none;padding-bottom:2px"><button class="list-row" onclick="toggleNextEx()"><span style="font-weight:800;font-size:1.05rem">今回の種目</span><span class="muted">'+sum.list.length+'種目 <b>'+(nextExOpen?"∧":"∨")+'</b></span></button>';
     if(nextExOpen){
       for(const e of sum.list){
-        h += '<div class="recov-line" style="padding:5px 0"><span>'+esc(e[0])+'<span class="tag">'+esc(partLabel(partOf(e[0])) || "")+'</span></span><span class="muted small">'+e[2]+'セット × '+esc(e[3])+'回</span></div>';
+        h += '<div class="recov-line" style="padding:5px 0"><span>'+esc(e[0])+'<span class="tag">'+esc(partLabel(partOf(e[0])) || (isCardio(e[0])? "有酸素" : ""))+'</span></span><span class="muted small">'+(isCardio(e[0])? esc(e[3]) : e[2]+'セット × '+esc(e[3])+'回')+'</span></div>';
       }
     }
     h += '<p class="muted small" style="margin:6px 0 0">次は '+esc(MENUS[nid].label)+' · '+sum.list.length+'種目 · '+sum.sets+'セット · 筋トレ目安 約'+sum.minutes+'分</p></div>';
@@ -616,13 +653,21 @@ function setAddFilter(f){ addFilter = f; render(); }
 function addExercise(name){
   if(!S.draft) return;
   const last = lastRecord(name);
-  const nSets = (last && last.sets.length)? last.sets.length : 3;
   const sets = [];
-  for(let i=0;i<nSets;i++){
-    const ls = last && last.sets[Math.min(i, last.sets.length-1)];
-    sets.push({ kg: ls? (ls.kg??"") : "", reps: ls? (ls.reps??"") : "", done:false });
+  let repsLabel = defaultRepsFor(name);
+  if(isCardio(name)){
+    /* 有酸素は1セット＝実施時間（分）。前回値があればそれを、なければ目安の分を入れる */
+    const mins = (last && last.sets.length)? parseMinutes(last.sets[0].reps, 10) : (name.indexOf("ランニング")>=0? 15 : 10);
+    sets.push({ kg:"", reps: mins, done:false });
+    repsLabel = mins + "分";
+  } else {
+    const nSets = (last && last.sets.length)? last.sets.length : 3;
+    for(let i=0;i<nSets;i++){
+      const ls = last && last.sets[Math.min(i, last.sets.length-1)];
+      sets.push({ kg: ls? (ls.kg??"") : "", reps: ls? (ls.reps??"") : "", done:false });
+    }
   }
-  S.draft.exercises.push({ name:name, equip: equipOf(name), reps: defaultRepsFor(name), sets:sets, memo:"", status:"active", substitutedFrom:null,
+  S.draft.exercises.push({ name:name, equip: equipOf(name), reps: repsLabel, sets:sets, memo:"", status:"active", substitutedFrom:null, cardio: isCardio(name),
     rir:"", machine: last? (last.machine||"") : "",
     lastDate: last? last.date : null, lastSets: last? last.sets : null, lastMemo: last? last.memo : "",
     lastRir: last? last.rir : "", lastMachine: last? last.machine : "" });
@@ -649,7 +694,7 @@ function viewAddPanel(){
     const last = lastRecord(name);
     h += '<div class="excard"><div class="nm">'+esc(name)+'</div>'
       + '<div class="meta">'+esc(partLabel(pid)||"")+" · "+esc(equipOf(name))+"</div>"
-      + (last? '<div class="last">前回 '+fmtDay(last.date)+"："+esc(setsText(last.sets))+"</div>" : '<div class="last">前回の記録なし</div>')
+      + (last? '<div class="last">前回 '+fmtDay(last.date)+"："+esc(setsText(last.sets, name))+"</div>" : '<div class="last">前回の記録なし</div>')
       + '<button class="addbtn" aria-label="'+esc(name)+'を追加" onclick="addExercise(\''+esc(name)+'\')">＋</button></div>';
   }
   if(!shown) h += '<p class="muted">この部位の種目はすべて追加済みです。</p>';
@@ -682,7 +727,7 @@ function exCard(e, i){
   const doneSets = e.sets.filter(s=>s.done).length;
   let h = '<div class="ex" id="ex'+i+'">';
   h += '<div class="ex-head" onclick="toggleEx('+i+')"><span class="nm">'+(i+1)+". "+esc(e.name)+'</span><span class="tag">'+esc(e.equip)+"</span>"
-    + '<div class="muted small">'+e.sets.length+"セット × "+esc(e.reps)+"回"
+    + '<div class="muted small">'+(isCardio(e.name)? esc(e.reps) : e.sets.length+"セット × "+esc(e.reps)+"回")
     + (skipped? ' · <b style="color:var(--warn)">見送り</b>' : " · 完了 "+doneSets+"/"+e.sets.length)
     + (e.substitutedFrom? " · 代替（元："+esc(e.substitutedFrom)+"）" : "")+"</div></div>";
   if(openEx !== i || skipped){
@@ -693,7 +738,7 @@ function exCard(e, i){
   }
   h += '<div class="ex-body">';
   if(e.lastSets){
-    h += '<div class="lastbar">前回 '+fmtDay(e.lastDate)+"： <b>"+esc(setsText(e.lastSets))+"</b>"
+    h += '<div class="lastbar">前回 '+fmtDay(e.lastDate)+"： <b>"+esc(setsText(e.lastSets, e.name))+"</b>"
       + (e.lastMemo? "<br>メモ： "+esc(e.lastMemo) : "")
       + (e.lastMachine? "<br>マシンの設定： "+esc(e.lastMachine) : "")
       + (e.lastRir!=="" && e.lastRir!=null? "<br>余力： あと"+esc(e.lastRir)+"回" : "")
@@ -704,8 +749,15 @@ function exCard(e, i){
   if(e.note) h += '<p class="muted small" style="margin:0 0 6px">※ '+esc(e.note)+"（ウォームアップを1セット入れてください）</p>";
   e.sets.forEach((s, j)=>{
     if(s.done){
-      h += '<div class="setrow done"><span class="no">'+(j+1)+'</span><span style="flex:1;font-weight:700">'+(s.kg===""?"自重":s.kg+" kg")+" × "+s.reps+' 回 ✓</span>'
+      h += '<div class="setrow done"><span class="no">'+(j+1)+'</span><span style="flex:1;font-weight:700">'
+        + (isCardio(e.name)? (s.reps===""?"":s.reps)+" 分" : (s.kg===""?"自重":s.kg+" kg")+" × "+s.reps+" 回")+' ✓</span>'
         + '<button class="undobtn" onclick="undoSet('+i+","+j+')">戻す</button></div>';
+    } else if(isCardio(e.name)){
+      h += `<div class="setrow"><span class="no">${j+1}</span>`
+        + `<span class="inp"><button onclick="stepVal(${i},${j},'reps',-1)">−</button>`
+        + `<input type="number" inputmode="numeric" step="1" min="0" placeholder="時間" value="${esc(s.reps)}" onchange="setVal(${i},${j},'reps',this.value)">`
+        + `<button onclick="stepVal(${i},${j},'reps',1)">＋</button><span class="unit">分</span></span>`
+        + `<button class="donebtn" onclick="completeSet(${i},${j})">完了</button></div>`;
     } else {
       const oc = `onclick="stepVal(${i},${j},'kg',-1)"`;
       const oc2 = `onclick="stepVal(${i},${j},'kg',1)"`;
@@ -786,12 +838,12 @@ function fillFromLast(i){
 }
 function completeSet(i,j){
   const e = S.draft.exercises[i], s = e.sets[j];
-  if(s.kg==="" && s.reps===""){ toast("重量か回数を入れてください"); return; }
+  if(s.kg==="" && s.reps===""){ toast(isCardio(e.name)? "時間を入れてください" : "重量か回数を入れてください"); return; }
   s.done = true; lastAction = {ex:i, set:j};
   save();
   const p = draftProgress();
   if(p.done < p.total){
-    startRest();
+    if(!isCardio(e.name)) startRest();
     const exDone = e.sets.every(x=>x.done);
     if(exDone){ const nxt = S.draft.exercises.findIndex((x,idx)=>idx>i && x.status!=="skipped" && x.sets.some(y=>!y.done)); if(nxt>=0) openEx = nxt; }
   } else { stopTimer(); toast("全セット完了。お疲れさまでした"); }
@@ -823,6 +875,21 @@ function startRest(){
   save(); updateTimerBar();
 }
 function stopTimer(){ if(S.draft){ S.draft.timerEnd = 0; save(); } document.body.classList.remove("timer-on"); }
+/* ===== 終了バー（トレーニング中のみ画面下部に常時表示） ===== */
+function updateFinishBar(){
+  const btn = document.getElementById("finishBtn");
+  if(!btn) return;
+  if(inWorkout && S.draft){
+    const p = draftProgress();
+    document.body.classList.add("finish-on");
+    document.getElementById("finishProg").textContent = "完了 " + p.done + " / " + p.total + " セット";
+    btn.disabled = (p.done === 0);
+    btn.textContent = (p.total > 0 && p.done === p.total)? "完了して記録する" : "終了して記録する";
+    document.getElementById("finishHint").textContent = (p.done === 0)? "1セット完了すると記録できます" : "";
+  } else {
+    document.body.classList.remove("finish-on");
+  }
+}
 function updateTimerBar(){
   const end = S.draft && S.draft.timerEnd;
   if(end && end > Date.now()){ document.body.classList.add("timer-on"); tickTimer(); }
@@ -945,13 +1012,18 @@ function viewHistory(){
       h += '<div style="margin-top:8px">';
       (s.exercises||[]).forEach((e, ei)=>{
         if(s.legacy){
-          h += '<div class="kv"><span>'+esc(e.name)+(e.substitutedFrom? "（代替）":"")+"</span><span>"+esc(setsText(e.sets||[]))+"</span></div>";
+          h += '<div class="kv"><span>'+esc(e.name)+(e.substitutedFrom? "（代替）":"")+"</span><span>"+esc(setsText(e.sets||[], e.name))+"</span></div>";
         } else {
           h += '<p style="margin:8px 0 2px"><b>'+esc(e.name)+"</b>"+(e.substitutedFrom? ' <span class="muted small">（代替）</span>':"")+"</p>";
           (e.sets||[]).forEach((st, si)=>{
-            h += `<div class="setrow"><span class="no">${si+1}</span>`
-              + `<span class="inp"><input type="number" inputmode="decimal" step="0.5" min="0" value="${esc(st.kg)}" onchange="histSetVal('${s.id}',${ei},${si},'kg',this.value)"><span class="unit">kg</span></span>`
-              + `<span class="inp"><input type="number" inputmode="numeric" step="1" min="0" value="${esc(st.reps)}" onchange="histSetVal('${s.id}',${ei},${si},'reps',this.value)"><span class="unit">回</span></span></div>`;
+            if(isCardio(e.name)){
+              h += `<div class="setrow"><span class="no">${si+1}</span>`
+                + `<span class="inp"><input type="number" inputmode="numeric" step="1" min="0" value="${esc(st.reps)}" onchange="histSetVal('${s.id}',${ei},${si},'reps',this.value)"><span class="unit">分</span></span></div>`;
+            } else {
+              h += `<div class="setrow"><span class="no">${si+1}</span>`
+                + `<span class="inp"><input type="number" inputmode="decimal" step="0.5" min="0" value="${esc(st.kg)}" onchange="histSetVal('${s.id}',${ei},${si},'kg',this.value)"><span class="unit">kg</span></span>`
+                + `<span class="inp"><input type="number" inputmode="numeric" step="1" min="0" value="${esc(st.reps)}" onchange="histSetVal('${s.id}',${ei},${si},'reps',this.value)"><span class="unit">回</span></span></div>`;
+            }
           });
           if(!e.sets || !e.sets.length) h += '<p class="muted small">セット記録なし（メモのみ）</p>';
         }
@@ -1028,12 +1100,12 @@ function viewReview(){
   h += '<div class="card"><h2>種目別の直近記録</h2><p class="muted small">種目名をタップすると、これまでの推移が見られます。</p>';
   if(!names.length) h += '<p class="muted">記録がたまると、ここに種目ごとの直近の値が出ます。</p>';
   for(const n of names){
-    h += '<div class="kv" style="cursor:pointer" onclick="toggleExHist(\''+esc(n)+'\')"><span>'+esc(n)+'</span><span class="small">'+fmtDay(latest[n].date)+" · "+esc(setsText(latest[n].sets))+"</span></div>";
+    h += '<div class="kv" style="cursor:pointer" onclick="toggleExHist(\''+esc(n)+'\')"><span>'+esc(n)+'</span><span class="small">'+fmtDay(latest[n].date)+" · "+esc(setsText(latest[n].sets, n))+"</span></div>";
     if(exHistOpen === n){
       const rows = [];
       for(const s of S.history){ for(const e of (s.exercises||[])){ if(e.name===n && e.sets && e.sets.length) rows.push({date:s.date, sets:e.sets}); } }
       for(const r of rows.slice(0,5)){
-        h += '<div class="kv"><span class="muted small">'+fmtDay(r.date)+'</span><span class="small">'+esc(setsText(r.sets))+"</span></div>";
+        h += '<div class="kv"><span class="muted small">'+fmtDay(r.date)+'</span><span class="small">'+esc(setsText(r.sets, n))+"</span></div>";
       }
     }
   }
