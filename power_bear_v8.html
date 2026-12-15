@@ -560,10 +560,31 @@ function viewRecoverySection(){
 }
 
 function fmtMD(iso){ if(!iso) return ""; const d = new Date(iso+"T00:00:00"); return isNaN(d)? iso : (d.getMonth()+1)+"/"+d.getDate(); }
+/* 開き方で保存場所が分かれる（ホーム画面アプリ版とブラウザ版は別倉庫）。
+   iPhoneのブラウザで開いたときは、その旨を最初に知らせる（2026-12-15の混乱の再発防止） */
+function isStandaloneApp(){
+  try{
+    return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+      || window.navigator.standalone === true;
+  }catch(e){ return false; }
+}
+function isIOSDevice(){
+  try{ return /iPhone|iPad|iPod/.test(window.navigator.userAgent || ""); }catch(e){ return false; }
+}
+function openModeLabel(){ return isStandaloneApp()? "ホーム画面アプリ版" : "ブラウザ版"; }
+function browserWarningHTML(){
+  if(!isIOSDevice() || isStandaloneApp()) return "";
+  return '<div class="sec" style="border:2px solid #e8a13a;border-radius:12px;padding:12px;margin:10px 0">'
+    + '<h2 style="margin:0 0 6px">⚠️ ここはブラウザ版です</h2>'
+    + '<p class="muted" style="margin:0">記録の保存場所は、ホーム画面のPower Bearアプリとは別です。'
+    + (S.history.length? "ここで記録すると、アプリ側の履歴には入りません。" : "履歴が空に見えるのは、保存場所が違うためです。記録が消えたわけではありません。")
+    + '記録はホーム画面のアイコンから開いてください。アイコンは消さないでください（消す前に必ずバックアップ保存を）。</p></div>';
+}
 function viewToday(){
   const st = S.settings;
   let h = '<div style="padding:2px 0 0"><span style="font-size:1.25rem;font-weight:900;letter-spacing:.03em;color:var(--navy)">Power Bear</span>'
     + '<p class="muted" style="margin:0">'+fmtDay(todayStr())+" · 週"+st.freq+"回 · "+esc(STAGES[st.stage])+"</p></div>";
+  h += browserWarningHTML();
   if(!S.history.length && !S.draft && v6LocalExists()){
     h += '<div class="sec"><h2>V6の記録が見つかりました</h2><p class="muted">この端末に残っている今のアプリ（V6）の記録を取り込めます。V6側の記録は変更されません。</p>'
       + '<button class="btn" onclick="importLocalV6()">V6の記録を取り込む</button></div>';
@@ -1144,6 +1165,7 @@ function viewReview(){
 function viewSettings(){
   const st = S.settings;
   let h = "<h1>設定</h1>";
+  h += browserWarningHTML();
   h += '<div class="card"><h2>週に何回行くか</h2><div class="seg">'
     + [3,4,5,6].map(n=>'<button class="'+(st.freq===n?"on":"")+'" onclick="setOpt(\'freq\','+n+')">週'+n+"回</button>").join("") + "</div></div>";
   h += '<div class="card"><h2>段階（使う器具の進み具合）</h2><div class="seg">'
@@ -1152,7 +1174,9 @@ function viewSettings(){
   h += '<div class="card"><h2>休憩時間</h2><div class="seg">'
     + [60,90,120,180].map(n=>'<button class="'+(st.rest===n?"on":"")+'" onclick="setOpt(\'rest\','+n+')">'+n+"秒</button>").join("") + "</div></div>";
   h += '<div class="card"><h2>バックアップ</h2>'
-    + '<p class="muted">記録はこの端末のブラウザの中だけに保存されています。機種変更や故障で消えないよう、ファイルに保存しておいてください。新しい端末では、そのファイルから復元できます。</p>'
+    + '<p class="muted">記録はこの端末の中だけに保存されています。機種変更や故障で消えないよう、ファイルに保存しておいてください。新しい端末では、そのファイルから復元できます。</p>'
+    + '<p class="small">今開いている場所： <b>'+openModeLabel()+'</b> · この画面の記録： <b>'+S.history.length+'件</b>'
+    + (S.history.length? "" : '（0件の画面で保存すると、空のバックアップになります）')+"</p>"
     + '<p class="small">前回のバックアップ： '+(st.lastExportAt? fmtDay(todayStr(new Date(st.lastExportAt))) : "まだ保存していません")+"</p>"
     + '<button class="btn" onclick="exportJSON()">バックアップを保存する</button>'
     + '<label class="btn ghost" style="margin-top:8px">バックアップから復元する<input type="file" accept="application/json,.json" style="display:none" onchange="importJSON(this)"></label>'
@@ -1181,12 +1205,21 @@ function downloadJSON(filename, obj){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
 }
-function exportJSON(){
+function exportJSON(force){
+  /* 記録0件の画面（保存場所違い）で空バックアップを作らせない */
+  if(!S.history.length && !force){
+    openSheet("<h2>記録が0件の画面です</h2><p class='muted'>このまま保存すると、空のバックアップファイルになります。"
+      + "ホーム画面アプリ側に記録がある場合は、そちらで開き直してから保存してください（今は"+openModeLabel()+"です）。</p>"
+      + '<button class="btn ghost" onclick="closeSheet()">やめる</button>'
+      + '<button class="btn danger" style="margin-top:8px" onclick="closeSheet();exportJSON(true)">0件のまま保存する</button>');
+    return;
+  }
+  S.settings.lastExportAt = new Date().toISOString(); save();
   const data = { app:"PowerBear", kind:"v8-backup", version:1, exportedAt:new Date().toISOString(),
     data:{ settings:S.settings, history:S.history } };
   downloadJSON("power_bear_v8_backup_" + todayStr().replace(/-/g,"") + ".json", data);
-  S.settings.lastExportAt = new Date().toISOString(); save(); render();
-  toast("バックアップを保存しました");
+  render();
+  toast("バックアップを保存しました（"+S.history.length+"件）");
 }
 function toNum(v){ const n = parseFloat(v); return isNaN(n)? "" : n; }
 function extractV6History(parsed){
@@ -1264,7 +1297,14 @@ function importJSON(input){
     try{
       const obj = JSON.parse(reader.result);
       if(obj && obj.app==="PowerBear" && (obj.kind==="v7-backup" || obj.kind==="v8-backup") && obj.data){
-        if(!confirm("このバックアップで復元しますか。今の記録は置き換わります。（置き換える前に、今の記録もファイルに保存します）")) return;
+        const inCount = Array.isArray(obj.data.history)? obj.data.history.length : 0;
+        /* 空のバックアップ（保存場所違いで作られたもの）で今の記録を消させない */
+        if(!inCount){
+          toast("このファイルには記録が入っていません（0件）。復元を中止しました。今の記録はそのままです");
+          input.value = "";
+          return;
+        }
+        if(!confirm("このバックアップで復元しますか。ファイル内の記録は"+inCount+"件、今の記録は"+S.history.length+"件です。今の記録は置き換わります。（置き換える前に、今の記録もファイルに保存します）")) { input.value = ""; return; }
         downloadJSON("power_bear_v8_before_restore_" + todayStr().replace(/-/g,"") + ".json",
           { app:"PowerBear", kind:"v8-backup", version:1, exportedAt:new Date().toISOString(), data:{ settings:S.settings, history:S.history } });
         S.settings = obj.data.settings || S.settings;
