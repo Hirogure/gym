@@ -53,18 +53,18 @@ h2{font-size:1rem; margin:0 0 8px;}
 .ex-body{padding:0 14px 14px;}
 .lastbar{background:#eef1f7; border-radius:10px; padding:8px 10px; font-size:.85rem; margin-bottom:10px;}
 .lastbar b{color:var(--navy);}
-.setrow{display:flex; align-items:center; gap:8px; padding:10px 0; border-top:1px solid var(--line);}
+.setrow{display:flex; align-items:center; gap:8px; padding:10px 0; border-top:1px solid var(--line); flex-wrap:wrap;}
 .setrow .no{width:1.4em; font-weight:800; color:var(--sub); text-align:center;}
 .inp{display:flex; align-items:center; gap:4px;}
-.inp button{width:40px; height:48px; border-radius:10px; border:1px solid var(--line); background:#f2f5fa;
+.inp button{width:36px; height:48px; border-radius:10px; border:1px solid var(--line); background:#f2f5fa;
   font-size:1.15rem; font-weight:800; cursor:pointer; color:var(--navy);}
-.inp input{width:64px; height:48px; border:1.5px solid var(--line); border-radius:10px; text-align:center;
+.inp input{width:56px; height:48px; border:1.5px solid var(--line); border-radius:10px; text-align:center;
   font-size:1.1rem; font-weight:700; padding:0 2px;}
 .inp .unit{font-size:.78rem; color:var(--sub); width:1.6em;}
 .setrow.done{opacity:.75;}
-.setrow .donebtn{flex:0 0 86px; min-height:52px; border:none; border-radius:12px; background:var(--navy);
+.setrow .donebtn{flex:0 0 86px; min-height:52px; margin-left:auto; border:none; border-radius:12px; background:var(--navy);
   color:#fff; font-size:1rem; font-weight:800; cursor:pointer;}
-.setrow .undobtn{flex:0 0 86px; min-height:52px; border-radius:12px; background:#e6f4ec; color:var(--ok);
+.setrow .undobtn{flex:0 0 86px; min-height:52px; margin-left:auto; border-radius:12px; background:#e6f4ec; color:var(--ok);
   border:1px solid #bfe3cf; font-size:.95rem; font-weight:800; cursor:pointer;}
 textarea.memo{width:100%; min-height:44px; border:1.5px solid var(--line); border-radius:10px; padding:9px 10px;
   font-size:1rem; font-family:inherit; resize:vertical; margin-top:6px;}
@@ -604,7 +604,9 @@ function viewToday(){
       h += '<button class="chip" onclick="startOriginal(\''+origProg+'\','+di+',\''+origPhase+'\')">'+esc(day.lbl)+'<span class="sub2">'+items.length+'種目 · '+sets+'セット</span></button>';
     });
     h += "</div></div>";
-    h += '<div class="sec"><h2>再開期メニュー</h2><p class="muted small">いまの段階（'+esc(STAGES[st.stage])+'）に合わせた軽めのメニューです。上の従来プログラムとは別の内容で、各種目少なめの構成になっています。</p><div class="chips">';
+    h += '<div class="sec"><h2>再開期メニュー</h2><p class="muted small">いまの段階（'+esc(STAGES[st.stage])+'）に合わせた軽めのメニューです。上の従来プログラムとは別の内容で、各種目少なめの構成になっています。段階は下のボタンでも切り替えられます。</p>'
+      + '<div class="seg" style="margin-bottom:10px">'
+      + [1,2,3].map(n=>'<button class="'+(st.stage===n?"on":"")+'" onclick="setOpt(\'stage\','+n+')">段階'+n+'<span class="sub2">'+["マシン中心","スミス・DB併用","フリーウェイト中心"][n-1]+'</span></button>').join("") + '</div><div class="chips">';
     for(const id of ORDER){
       const s2 = menuSummary(id, st.stage);
       h += '<button class="chip" onclick="startWorkout(\''+id+'\')">'+esc(MENUS[id].label)+'<span class="sub2">'+s2.list.length+'種目 · '+s2.sets+'セット</span></button>';
